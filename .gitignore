@@ -1,0 +1,29 @@
+# AWS credentials and local secrets
+.aws/
+.env
+.env.*
+!.env.example
+*.pem
+*.ppk
+*.key
+credentials
+config.local
+aws_access_key*
+
+# Office and OS temporary files
+~$*
+.~lock.*
+*.bkp
+*.dtmp
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Local development output
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+node_modules/
+*.log
+tmp/
