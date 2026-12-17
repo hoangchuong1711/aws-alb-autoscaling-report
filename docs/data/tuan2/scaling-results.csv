@@ -1,0 +1,12 @@
+﻿Timestamp,CPUUtilization_Percent,GroupDesiredCapacity,GroupInServiceInstances,HealthyHostCount,Observation
+2026-12-16T15:10:00+07:00,0.52,1,1,1,Trước khi tạo tải
+2026-12-16T15:16:00+07:00,98.7,1,1,1,CPU đạt đỉnh
+2026-12-16T15:19:00+07:00,93.9,2,2,1,ASG tăng số máy lần 1
+2026-12-16T15:20:00+07:00,90.5,2,2,2,Máy mới Healthy
+2026-12-16T15:22:00+07:00,54.6,4,4,2,ASG tăng số máy lần 2
+2026-12-16T15:23:00+07:00,11.1,4,4,4,Cả 4 máy Healthy
+2026-12-16T15:24:00+07:00,0.45,4,4,4,CPU giảm về mức thấp
+2026-12-16T15:39:00+07:00,0.40,3,3,3,Giảm máy lần 1
+2026-12-16T15:40:00+07:00,0.43,2,2,2,Giảm máy lần 2
+2026-12-16T15:41:00+07:00,0.38,1,2,1,Giảm máy lần 3
+2026-12-16T15:47:00+07:00,0.41,1,1,1,Hệ thống ổn định
