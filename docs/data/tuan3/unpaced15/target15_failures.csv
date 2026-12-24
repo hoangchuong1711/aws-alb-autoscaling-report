@@ -1,0 +1,4 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+GET,/work,CatchResponseError('Unexpected /work response: HTTP 0'),9840,2026-12-24T05:08:46Z,2026-12-24T05:19:04Z
+GET,/work,CatchResponseError('Unexpected /work response: HTTP 502'),8277,2026-12-24T05:09:06Z,2026-12-24T05:17:48Z
+GET,/work,CatchResponseError('Unexpected /work response: HTTP 503'),795,2026-12-24T05:11:06Z,2026-12-24T05:14:26Z
