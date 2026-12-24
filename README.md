@@ -15,15 +15,19 @@ Nhóm triển khai HAWeb trên AWS Learner Lab tại `us-east-1`. Application Lo
 
 ![Sơ đồ kiến trúc dự kiến tuần 1](docs/architecture/HAWeb_Kien_truc_du_kien_Tuan_1.drawio.png)
 
-Sơ đồ tuần 1 bao gồm cả các thành phần dự kiến. Đến tuần 2, nhóm đã dùng CloudWatch để theo dõi quá trình tăng và giảm số EC2. Nhóm dự kiến bổ sung thông báo SNS trong tuần 3.
+Sơ đồ tuần 1 bao gồm cả các thành phần dự kiến. Tuần 3, nhóm bổ sung CloudWatch Dashboard, alarm, SNS, kiểm thử failover và CloudFormation.
+
+![Kiến trúc HAWeb tuần 3](docs/architecture/HAWeb_Kien_truc_Tuan_3.drawio.png)
+
+Mở bản draw.io trên [Drive](https://app.diagrams.net/#G1Vqq0mkCmCu9GEkRv2bTgdJNQAju8cCtO#%7B%22pageId%22%3A%224ApYTXciH4zhBeaEJsqS%22%7D).
 
 ## Tiến độ
 
 | Tuần | Công việc | Trạng thái |
 | --- | --- | --- |
 | 1 | Thiết kế kiến trúc, tạo VPC, subnet, Internet Gateway, route table và Security Group | Đã duyệt |
-| 2 | Triển khai website, ALB và ASG. Kiểm tra phân phối tải qua hai AZ và đo một chu kỳ scale-out, scale-in | Đã kiểm thử |
-| 3 | Kiểm thử khi một máy dừng, so sánh mục tiêu CPU 80% và 15%, cấu hình SNS và chuẩn bị CloudFormation | Dự kiến |
+| 2 | Triển khai website, ALB và ASG. Kiểm tra phân phối tải qua hai AZ và đo một chu kỳ scale-out, scale-in | Đã duyệt |
+| 3 | Failover, kiểm thử CPU 80% và 15%, CloudWatch/SNS, CloudFormation | Đã kiểm thử, chờ duyệt |
 | 4 | Kiểm thử tổng thể, phân tích chi phí, hoàn thiện báo cáo và demo | Dự kiến |
 
 ## Cấu hình tuần 2
@@ -78,12 +82,70 @@ python -m venv .venv
 2. Mở [Locust](http://127.0.0.1:8089), nhập Host dạng `http://<DNS-ALB>` không có dấu gạch chéo cuối. [Kịch bản](tests/locustfile.py) gửi GET tới `/work` và kiểm tra phản hồi `ok`.
 3. Bắt đầu với 10 người dùng, tăng 1 người/giây. Theo dõi CPU, Desired, InService và Healthy. Khi ASG tăng máy, dừng tải, ghi giờ dừng và tiếp tục theo dõi đến khi ASG giảm máy.
 
+
+## Kết quả tuần 3 (23–24/12/2026)
+
+- **Failover:** ASG tạm đặt 2/2/4 để có hai target Healthy ở hai AZ. Kết thúc EC2 trực tiếp: 7 lỗi HTTP 502 và 14 timeout trong 770 yêu cầu (2,73%), máy mới phản hồi sau khoảng 178 giây. Thay máy qua ASG, giữ Desired=2: 0 lỗi/1.056 yêu cầu (528/528 lần gọi `/health` thành công) qua `/` và `/health`, máy thay thế phản hồi sau khoảng 119 giây. Đây là graceful failover một EC2, không phải thử mất toàn bộ AZ. [CSV hai lượt](docs/data/tuan3/failover/).
+- **Monitoring:** Dashboard HAWeb-Dashboard theo dõi CPU, capacity, health, request count, latency và HTTP 5xx. HAWeb-HighCPU (≥85%, 2/2 phút) gửi SNS HAWeb-Alerts và kích hoạt step scaling +1, ASG tăng 1 → 2. Lượt 20 người dùng: 1.975 request, 0 lỗi. [CSV alarm test](docs/data/tuan3/alarm-test/).
+- **Bảo mật:** ALB-SG nhận TCP 80 từ Internet, HAWeb-EC2-SG chỉ nhận TCP 80 từ HAWeb-ALB-SG. Quy tắc WebSG trong YAML cũng giới hạn nguồn ở AlbSG. Listener ưu tiên `/work*` với IP được phép, từ chối nguồn khác bằng 403. CloudFormation dùng chính xác `/work` và TesterCidr. Nhóm dùng LabInstanceProfile, không tạo IAM role mới.
+- **IaC:** [infra/ha-web-cfn.yaml](infra/ha-web-cfn.yaml) tạo VPC, hai subnet, ALB/TG, hai LT, ASG, Dashboard và alarm. Stack thử nghiệm `haweb-w3-cfn` CREATE_COMPLETE (25 tài nguyên), UPDATE_COMPLETE (1/1/4 → 2/2/4), cùng DNS phản hồi từ hai AZ, DELETE_COMPLETE lúc 19:45:41 UTC+7. Dùng SNS topic có sẵn, EmergencyScaling=off; không lặp lại bài kiểm thử tải/trigger SNS trên stack mới.
+
+### So sánh CPU target 15% và 80%
+
+Cùng 200 người dùng, tốc độ tăng 5 người/giây, mỗi người gọi `/work` theo chu kỳ 40 giây, timeout 10 giây, chạy 12 phút và đo cửa sổ đầu tiên 600 giây đủ tải.
+
+| Chỉ số | CPU 15% | CPU 80% |
+| --- | ---: | ---: |
+| Thời gian đủ 200 users | 680 s | 680 s |
+| Request /work (600 s) | 3.008 | 2.963 |
+| Thành công | 3.008 | 1.691 |
+| Lỗi | 0 | 1.272 |
+| Tỷ lệ lỗi | 0% | 42,93% |
+| p50 (ms) | 2.237,60 | 7.590,19 |
+| p95 (ms) | 8.124,97 | 10.290,00 |
+| p99 (ms) | 8.922,70 | 10.340,01 |
+| /health | 120/120 | 120/120 |
+| Số EC2 tối đa | 4 | 3 |
+| Từ lúc đủ tải đến lần tăng Desired đầu tiên | 3 phút 03 giây | 3 phút 43 giây |
+| Từ lúc dừng đến Desired = 1 | 21 phút 37 giây | 18 phút 21 giây |
+| Thay đổi Desired | 1→4→3→2→1 | 1→2→3→2→1 |
+
+Trong 600 giây đầu đủ tải, mức 80% ghi nhận 1.272 lỗi trên 2.963 yêu cầu (42,93%). Tính cả 12 phút, mức này có 1.386 lỗi trên 3.595 yêu cầu (38,55%). Các phân vị tính cả yêu cầu lỗi. Mức 15% phục vụ thành công thêm 1.317 yêu cầu trong 600 giây và dùng thêm một EC2 ở đỉnh tải. Kết luận này chỉ áp dụng cho kịch bản đã thử.
+
+### Phân biệt dữ liệu kiểm thử
+
+- `unpaced15/` và `unpaced80/` dùng [locustfile.py](tests/locustfile.py). Mỗi người chờ ngẫu nhiên 0,5 đến 1 giây sau mỗi phản hồi. Tỷ lệ lỗi trong 600 giây đủ tải lần lượt là 97,41% và 99,91%.
+- Các thư mục `paced*` dùng [locust_retest.py](tests/locust_retest.py) và [run_retest.py](tests/run_retest.py) với `constant_pacing(40)`. Hai lượt 80% lúc 14:26 và 18:26 dừng sau 307 và 88 giây đủ tải do 5 lỗi trong 50 yêu cầu gần nhất. Từ 18:33, ngưỡng này chỉ phát cảnh báo. Bảng trên dùng hai lượt hoàn chỉnh lúc 13:41 và 18:33.
+
+- [15% hoàn chỉnh](docs/data/tuan3/paced15_20261224_134150/summary.txt)
+- [80% hoàn chỉnh](docs/data/tuan3/paced80_20261224_183323/summary.txt)
+- [80% dừng sớm lần 1](docs/data/tuan3/paced80_20261224_142624/summary.txt)
+- [80% dừng sớm lần 2](docs/data/tuan3/paced80_20261224_182623/summary.txt)
+- [15% tải liên tục](docs/data/tuan3/unpaced15/), [80% tải liên tục](docs/data/tuan3/unpaced80/)
+
+### Chạy lại kiểm thử tuần 3
+
+Chỉ chạy trên ALB của nhóm trong AWS Learner Lab được phép. Trước khi chạy, xác nhận endpoint/IP nguồn và trạng thái Healthy; sửa HOST trong hai script khi DNS thay đổi. Đặt CPU target trên AWS trước khi chạy, tham số 15/80 của script chỉ dùng để gắn tên lượt.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install locust requests
+.\.venv\Scripts\python.exe tests\failover.py
+# Đặt target CPU 15% hoặc 80% trên AWS, chạy riêng từng lượt
+.\.venv\Scripts\python.exe tests\run_retest.py 15
+.\.venv\Scripts\python.exe tests\run_retest.py 80
+```
+
+Chờ scale-in và ổn định giữa hai lượt. Script failover gửi GET / và /health, không gọi API quản trị AWS. Script chạy lại xuất CSV/HTML/trace vào docs/data/tuan3/paced*/. Không dùng đồng thời hai bài kiểm thử tải.
+
+
 ## Tài liệu
 
 - [Báo cáo tuần 1](docs/Bao_cao_tuan_1.docx)
 - [Sơ đồ kiến trúc tuần 1](docs/architecture/HAWeb_Kien_truc_du_kien_Tuan_1.drawio.png)
 - [Báo cáo tuần 2](docs/Bao_cao_tuan_2.docx)
 - [Số liệu kiểm thử tuần 2](docs/data/tuan2/scaling-results.csv)
+- [Báo cáo tuần 3](docs/Bao_cao_tuan_3.docx)
+- [Dữ liệu tuần 3](docs/data/tuan3/)
 
 ## Quy ước lưu trữ
 
@@ -93,4 +155,4 @@ python -m venv .venv
 
 ## Giới hạn AWS Learner Lab
 
-Chỉ dùng `us-east-1` hoặc `us-west-2`, dùng `LabRole`/`LabInstanceProfile` có sẵn, gắn tag `Project=HAWeb` và `Owner=24110172`. ASG tối đa 4 EC2; tổng EC2 trong region tối đa 9 máy và 32 vCPU, EBS tối đa 100 GB (gp2/gp3). Dừng hoặc xóa tài nguyên không cần dùng sau buổi lab và tổng hợp chi phí thực tế vào báo cáo cuối kỳ.
+Chỉ dùng `us-east-1` hoặc `us-west-2`, dùng `LabRole`/`LabInstanceProfile` có sẵn, gắn tag `Project=HAWeb` và `Owner` theo thành viên hoặc nhóm. ASG tối đa 4 EC2; tổng EC2 trong region tối đa 9 máy và 32 vCPU, EBS tối đa 100 GB (gp2/gp3). Dừng hoặc xóa tài nguyên không cần dùng sau buổi lab và tổng hợp chi phí thực tế vào báo cáo cuối kỳ.
