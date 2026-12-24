@@ -1,0 +1,4 @@
+Run: paced80_20261224_142624
+200 users, 5 users/s, /work once per 40 s per user, timeout 10 s
+Stop: at least 5 failed /work requests in the last 50
+INCOMPLETE: no verified continuous 600 s at 200 users.

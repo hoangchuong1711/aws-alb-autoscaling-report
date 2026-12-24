@@ -1,0 +1,8 @@
+Run: paced15_20261224_134150
+200 users, 5 users/s, /work once per 40 s per user, timeout 10 s
+Stop: stopped
+First 600 s at 200 users, completions from 2026-12-24T13:42:30+07:00
+Client /health failures: 0/120
+/work: 3008 total, 0 failed, 0.000% errors, 5.013 successes/s
+All (nearest rank): p50=2237.60 ms, p95=8124.97 ms, p99=8922.70 ms
+Successful (nearest rank): p50=2237.60 ms, p95=8124.97 ms, p99=8922.70 ms
